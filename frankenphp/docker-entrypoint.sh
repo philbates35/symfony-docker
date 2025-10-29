@@ -35,9 +35,15 @@ if [ "$1" = 'frankenphp' ] || [ "$1" = 'php' ] || [ "$1" = 'bin/console' ]; then
 		ATTEMPTS_LEFT_TO_REACH_DATABASE=60
 		until [ $ATTEMPTS_LEFT_TO_REACH_DATABASE -eq 0 ] || DATABASE_ERROR=$(php bin/console dbal:run-sql -q "SELECT 1" 2>&1); do
 			if [ $? -eq 255 ]; then
-				# If the Doctrine command exits with 255, an unrecoverable error occurred
-				ATTEMPTS_LEFT_TO_REACH_DATABASE=0
-				break
+				# Check if it's a MySQL connection refused error (recoverable) or another error (unrecoverable)
+				if echo "$DATABASE_ERROR" | grep -q "SQLSTATE\[HY000\] \[2002\] Connection refused"; then
+					# Connection refused is recoverable - database is not ready yet
+					echo "Database connection refused, continuing to wait..."
+				else
+					# Other 255 errors are unrecoverable
+					ATTEMPTS_LEFT_TO_REACH_DATABASE=0
+					break
+				fi
 			fi
 			sleep 1
 			ATTEMPTS_LEFT_TO_REACH_DATABASE=$((ATTEMPTS_LEFT_TO_REACH_DATABASE - 1))
